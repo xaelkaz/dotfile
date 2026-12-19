@@ -4,3 +4,4 @@ zed/prompts/*
 .DS_Store
 **/.DS_Store
 claude/.claude/skills/synced/
+!claude/.claude/
