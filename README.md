@@ -1,59 +1,79 @@
 # dotfiles
 
-Configuración personal para macOS, gestionada con [GNU Stow](https://www.gnu.org/software/stow/): los archivos reales viven en este repo y Stow crea symlinks hacia `~/.config`, de modo que todo queda versionado con git y editable desde un solo lugar.
+Configuración personal para macOS, gestionada con [GNU Stow](https://www.gnu.org/software/stow/): los archivos reales viven en este repo y Stow crea symlinks hacia `~` y `~/.config`, de modo que todo queda versionado con git y editable desde un solo lugar.
 
 ## Contenido
 
-| Paquete      | Descripción                                                                 |
-| ------------ | --------------------------------------------------------------------------- |
-| `aerospace`  | [AeroSpace](https://github.com/nikitabobko/AeroSpace) — tiling window manager |
-| `sketchybar` | [SketchyBar](https://github.com/FelixKratz/SketchyBar) — barra de estado (config en Lua, integrada con AeroSpace) |
-| `ghostty`    | Terminal [Ghostty](https://ghostty.org)                                      |
-| `alacritty`  | Terminal Alacritty (tema Catppuccin)                                         |
-| `nvim`       | Neovim con lazy.nvim — LSP, Telescope, Treesitter, Harpoon, rustaceanvim, DAP |
-| `tmux`       | tmux con TPM (tmux-sensible, vim-tmux-navigator)                             |
-| `zsh`        | `.zshrc`                                                                     |
-| `atuin`      | [Atuin](https://atuin.sh) — historial de shell                               |
-| `zed`        | Editor Zed (`settings.json`)                                                 |
-| `skhd`       | skhd — atajos de teclado (legacy, reemplazado por AeroSpace)                 |
-| `yabai`      | yabai — tiling WM (legacy, reemplazado por AeroSpace)                        |
+| Paquete      | Destino                    | Descripción |
+| ------------ | -------------------------- | ----------- |
+| `Brewfile`   | —                          | Fórmulas, casks y taps de Homebrew (`brew bundle`) |
+| `aerospace`  | `~/.config/aerospace`      | [AeroSpace](https://github.com/nikitabobko/AeroSpace) — tiling window manager |
+| `sketchybar` | `~/.config/sketchybar`     | [SketchyBar](https://github.com/FelixKratz/SketchyBar) — barra de estado (Lua + plugins `.sh`, integrada con AeroSpace) |
+| `ghostty`    | `~/.config/ghostty`        | Terminal [Ghostty](https://ghostty.org) |
+| `alacritty`  | `~/.config/alacritty`      | Terminal Alacritty (tema Catppuccin) |
+| `nvim`       | `~/.config/nvim`           | Neovim con lazy.nvim — LSP, Telescope, Treesitter, Harpoon, rustaceanvim, DAP |
+| `atuin`      | `~/.config/atuin`          | [Atuin](https://atuin.sh) — historial de shell |
+| `zed`        | `~/.config/zed`            | Editor Zed (`settings.json`) |
+| `zsh`        | `~`                        | `.zshrc`, `.zprofile`, `.zshenv` (oh-my-zsh, asdf, funciones de Obsidian…) |
+| `git`        | `~`                        | `.gitconfig` y `~/.config/git/ignore` |
+| `ssh`        | `~`                        | Solo `~/.ssh/config` — **las llaves no van en el repo** |
+| `asdf`       | `~`                        | `.tool-versions` |
+| `ideavim`    | `~`                        | `.ideavimrc` (Android Studio / JetBrains) |
+| `claude`     | `~`                        | Claude Code: `~/.claude/settings.json` y skills propios |
+| `tmux`       | `~/.tmux.conf`             | tmux con TPM (prefix `C-a`, tokyo-night, resurrect + continuum) |
+| `vscode`     | copia manual               | `settings.json` y `keybindings.json` de VS Code |
+| `skhd`, `yabai` | —                       | Legacy, reemplazados por AeroSpace |
 
-## Instalación en una máquina nueva
+## Instalación en una Mac nueva
 
 ```bash
-# 1. Dependencias
-brew install stow
+# 1. Homebrew
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+eval "$(/opt/homebrew/bin/brew shellenv)"
 
-# 2. Clonar el repo
-git clone <url-del-repo> ~/dotfile
+# 2. Llave SSH (restaurar ~/.ssh/id_ed25519 desde el respaldo, o crear una nueva
+#    con `ssh-keygen -t ed25519` y agregarla en GitHub)
+chmod 600 ~/.ssh/id_ed25519
+
+# 3. Clonar el repo
+git clone git@github.com:xaelkaz/dotfile.git ~/dotfile
 cd ~/dotfile
 
-# 3. Crear los symlinks en ~/.config
-stow -t ~/.config aerospace sketchybar ghostty alacritty nvim atuin zed
+# 4. Instalar todo lo de Homebrew
+brew bundle --file=Brewfile
 
-# 4. Paquetes que apuntan a ~ en vez de ~/.config
-stow -t ~ zsh
+# 5. oh-my-zsh (el .zshrc lo usa) — sin que reemplace el .zshrc
+RUNZSH=no KEEP_ZSHRC=yes sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
+rm -f ~/.zshrc ~/.zprofile   # los genera el instalador / macOS; los reemplaza el symlink
+
+# 6. Crear los symlinks
+./install.sh
+
+# 7. VS Code
+cp vscode/*.json ~/Library/Application\ Support/Code/User/
+
+# 8. tmux: plugins con TPM
+git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm   # luego prefix + I dentro de tmux
 ```
 
-> `tmux` se enlaza a mano porque el archivo va en `~/.tmux.conf`:
-> `ln -s ~/dotfile/tmux/tmux.conf ~/.tmux.conf`
+`install.sh` usa `stow --no-folding`, así que enlaza archivo por archivo y nunca una carpeta entera (por ejemplo, `~/.ssh` o `~/.claude` siguen siendo carpetas reales). Si Stow se queja de un archivo que ya existe, bórralo o muévelo y vuelve a correr el script.
 
 ## Uso diario
 
 ```bash
 cd ~/dotfile
 
-# Re-crear symlinks tras añadir archivos nuevos a un paquete
-stow -R -t ~/.config nvim
+# Actualizar el Brewfile después de instalar o quitar algo
+brew bundle dump --file=Brewfile --force
 
-# Quitar los symlinks de un paquete
-stow -D -t ~/.config nvim
+# Re-crear symlinks tras añadir archivos nuevos a un paquete
+./install.sh
 ```
 
 Como los symlinks apuntan al repo, basta editar cualquier config, hacer `git add` y `commit` aquí.
 
 ## Notas
 
-- **SketchyBar** requiere Lua y los helpers compilados en `sketchybar/helpers`.
-- **tmux**: instalar plugins con `prefix + I` (TPM). El prefix está mapeado a `C-s`.
+- **SketchyBar** requiere Lua y los helpers compilados en `sketchybar/helpers` (`make` dentro de esa carpeta).
 - **Neovim**: lazy.nvim instala los plugins automáticamente al primer arranque (`lazy-lock.json` fija las versiones).
+- **Claude Code**: los skills que sincroniza claude.ai (`skills/synced`) no se versionan; vuelven solos al iniciar sesión.

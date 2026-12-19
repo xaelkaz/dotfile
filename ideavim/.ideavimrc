@@ -1,0 +1,87 @@
+ let mapleader=" "
+ 
+ " Press `f` to activate AceJump
+ map <leader>f <Action>(AceAction)
+ " Press `F` to activate Target Mode
+ map F <Action>(AceTargetAction)
+ " Press `g` to activate Line Mode
+ map <leader>g <Action>(AceLineAction)
+ 
+"" Source your .vimrc
+"source ~/.vimrc
+
+"" -- Suggested options --
+" Show a few lines of context around the cursor. Note that this makes the
+" text scroll if you mouse-click near the start or end of the window.
+set scrolloff=5
+
+" Do incremental searching.
+set incsearch
+
+" Don't use Ex mode, use Q for formatting.
+map Q gq
+
+"" -- Map IDE actions to IdeaVim -- https://jb.gg/abva4t
+"" Map \r to the Reformat Code action
+"map \r <Action>(ReformatCode)
+
+"" Map <leader>d to start debug
+"map <leader>d <Action>(Debug)
+
+"" Map \b to toggle the breakpoint on the current line
+"map \b <Action>(ToggleLineBreakpoint)
+
+" Find more examples here: https://jb.gg/share-ideavimrc
+nmap <C-h> :action GotoHarpoon1<cr>
+nmap <C-t> :action GotoHarpoon2<cr>
+nmap <C-n> :action GotoHarpoon3<cr>
+nmap <C-s> :action GotoHarpoon4<cr>
+
+nmap <C-e> :action ShowHarpoon<cr>
+nmap <C-a> :action AddToHarpoon<cr>
+
+
+" Reload
+nnoremap <leader>re :source ~/.ideavimrc<cr>
+
+" Build & Run
+nnoremap <leader>rr :action Run<cr>
+nnoremap <leader>cc :action CleanGradleProject<cr>
+nnoremap <leader>ss :action Android.SyncProject<cr>
+
+" Debug
+nnoremap <leader>dd :action Debug<cr>
+nnoremap <leader>bb :action ToggleLineBreakpoint<cr>
+nnoremap <leader>only :action CloseAllEditorsButActive<cr>
+nnoremap <leader>clear :action CloseAllEditors<cr>
+
+" Window
+nnoremap <leader>sp :action SplitVertically<cr>
+nnoremap <leader>hsp :action SplitHorizontally<cr>
+nnoremap <leader>vsp :action SplitVertically<cr>
+
+" Git
+nmap <leader>gh :action LocalHistory.ShowHistory<cr>
+
+" Refactor
+nnoremap <leader>R :action Refactorings.QuickListPopupAction<cr>
+nnoremap <leader>L :action ReformatCode<cr>
+nnoremap <leader>ic :action InspectCode<cr>
+nnoremap <leader>rm :action ExtractMethod<cr>
+nnoremap <leader>rn :action RenameElement<cr>
+nnoremap <leader>rf :action RenameFile<cr>
+nnoremap <leader>rv :action IntroduceVariable<cr>
+nnoremap <leader>rs :action ExtractSuperclass<cr>
+nmap <leader>ri :action Inline<cr>
+
+" Tool
+nnoremap <leader>fp :action FindInPath<cr>
+nnoremap <leader>p :action GotoFile<cr>
+nnoremap <leader>fs :action GotoSymbol<cr>
+nnoremap <leader>su :action ShowUsages<cr>
+nnoremap <leader>ga :action GotoAction<cr>
+nnoremap <leader>lc :action ActivateLogcatToolWindow<cr>
+nnoremap <leader>sh :action ActivateTerminalToolWindow<cr>
+nnoremap [e :action GotoNextError<cr>
+nnoremap ]e :action GotoPreviousError<cr>
+nmap <leader>fu :action FindUsages<CR>

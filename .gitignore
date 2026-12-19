@@ -1,3 +1,6 @@
 zed/embeddings/*
 zed/prompts/*
 .claude/
+.DS_Store
+**/.DS_Store
+claude/.claude/skills/synced/

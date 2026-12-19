@@ -10,7 +10,9 @@ return {
 		"williamboman/mason-lspconfig.nvim",
 		lazy = false,
 		opts = {
-			auto_install = true,
+			-- Los servidores se habilitan explícitamente abajo. Esto evita que
+			-- Mason arranque RuboCop (o rust-analyzer) por segunda vez.
+			automatic_enable = false,
 		},
 	},
 	{
@@ -21,6 +23,15 @@ return {
 
 			vim.lsp.config("*", {
 				capabilities = capabilities,
+			})
+
+			-- Ruby LSP ya integra el RuboCop declarado por el proyecto. Así los
+			-- diagnósticos y el formato usan la misma versión que Bundler/CI.
+			vim.lsp.config("ruby_lsp", {
+				init_options = {
+					formatter = "rubocop",
+					linters = { "rubocop" },
+				},
 			})
 
 			vim.lsp.enable({

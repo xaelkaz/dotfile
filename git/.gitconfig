@@ -1,0 +1,7 @@
+[user]
+	name = Xaelkaz
+	email = xbernikov@gmail.com
+[init]
+	defaultBranch = master
+[credential "https://git.heroku.com"]
+	helper = !heroku git:credentials
