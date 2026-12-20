@@ -49,7 +49,7 @@ elif [ -x "/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/java"
   export PATH="$JAVA_HOME/bin:$PATH"
 fi
 
-. "$HOME/.local/bin/env"
+[ -f "$HOME/.local/bin/env" ] && . "$HOME/.local/bin/env"
 
 # Added by Antigravity
 export PATH="/Users/xbernikov/.antigravity/antigravity/bin:$PATH"
@@ -117,5 +117,5 @@ export PATH="/Users/xbernikov/.local/bin:$PATH"
 export PATH="/Users/xbernikov/.antigravity-ide/antigravity-ide/bin:$PATH"
 
 # >>> railway initialize >>>
-source "$HOME/.railway/env"
+[ -f "$HOME/.railway/env" ] && source "$HOME/.railway/env"
 # <<< railway initialize <<<
