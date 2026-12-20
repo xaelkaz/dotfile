@@ -45,7 +45,7 @@ done
 
 # Paquetes que replican su estructura dentro de ~
 mkdir -p "$TARGET_HOME/.ssh" && chmod 700 "$TARGET_HOME/.ssh"
-link "$TARGET_HOME" zsh git ideavim asdf ssh claude
+link "$TARGET_HOME" zsh git ideavim asdf ssh claude bin
 
 # tmux vive en ~/.tmux.conf
 backup_if_real "$TARGET_HOME/.tmux.conf"

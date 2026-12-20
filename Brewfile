@@ -54,6 +54,7 @@ cask "sf-symbols"
 # --- Apps ---
 cask "1password"
 cask "raycast"
+cask "obsidian"  # notas; foco y las funciones o* del .zshrc escriben en la nota diaria
 
 # --- Fuentes (solo las que usan tus configs) ---
 cask "font-jetbrains-mono"        # Ghostty

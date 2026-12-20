@@ -1,0 +1,324 @@
+#!/bin/bash
+# foco: lleva el tiempo que le dedicas a cada issue de GitHub y lo muestra en SketchyBar.
+#
+#   foco                 elegir uno de tus issues abiertos de una lista
+#   foco <link>          el issue de ese link (funciona desde cualquier carpeta)
+#   foco 2363            el #2363 del repo de esta carpeta, o de tus issues asignados
+#   foco rama            crear o cambiar a la rama del issue en el repo de esta carpeta
+#   foco off             parar el reloj
+#   foco hoy | semana    horas por issue
+#
+# El reloj va por issue, no por repo: si el issue toca dos repos, el reloj sigue
+# corriendo mientras pasas de una carpeta a otra. El tiempo se guarda en
+# ~/.local/state/foco/registro.tsv y en tu nota diaria de Obsidian (sección Foco).
+set -euo pipefail
+
+DIR="${FOCO_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/foco}"
+ACTUAL="$DIR/actual"         # inicio  repo  número  url  título
+REGISTRO="$DIR/registro.tsv" # fecha  inicio  fin  segundos  repo  número  título
+mkdir -p "$DIR"
+
+die() { echo "foco: $*" >&2; exit 1; }
+
+avisar_barra() {
+  if command -v sketchybar >/dev/null 2>&1; then
+    sketchybar --trigger foco_change >/dev/null 2>&1 || true
+  fi
+}
+
+duracion() {
+  if [ "$1" -ge 3600 ]; then printf '%dh%02d' $(($1 / 3600)) $(($1 % 3600 / 60))
+  else printf '%dm' $(($1 / 60)); fi
+}
+
+leer_actual() { IFS=$'\t' read -r A_INICIO A_REPO A_NUM A_URL A_TITULO < "$ACTUAL"; }
+
+# "exportar-reporte-a-csv" a partir del título: sin acentos y de hasta 50
+# caracteres, cortando entre palabras
+slug() {
+  # iconv -c sale con error cuando quita algún carácter, aunque el resultado sirve
+  printf '%s' "$1" | { iconv -c -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null || true; } | tr -d "'\"\`^~" |
+    tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' |
+    awk -F- -v max=50 '{ s = $1; for (i = 2; i <= NF && length(s) + 1 + length($i) <= max; i++) s = s "-" $i; print substr(s, 1, max) }'
+}
+
+# owner/repo del remoto origin de esta carpeta (vacío si no es un repo de GitHub)
+repo_de_aqui() {
+  local u
+  u=$(git remote get-url origin 2>/dev/null) || return 0
+  u=${u%.git}
+  case $u in
+    git@github.com:*) echo "${u#git@github.com:}" ;;
+    https://github.com/*) echo "${u#https://github.com/}" ;;
+    ssh://git@github.com/*) echo "${u#ssh://git@github.com/}" ;;
+  esac
+}
+
+# Una línea por issue abierto asignado a ti: url  repo  número  título
+mis_issues() {
+  gh search issues --assignee=@me --state=open --sort=updated --limit=200 \
+    --json repository,number,title,url \
+    --jq '.[] | [.url, .repository.nameWithOwner, (.number | tostring), (.title | gsub("[\t\n]"; " "))] | join("\t")'
+}
+
+# Lista para fzf; imprime la url elegida
+elegir() {
+  command -v fzf >/dev/null 2>&1 || die "falta fzf (brew install fzf)"
+  awk -F'\t' '{ r = $2; sub(/^[^\/]*\//, "", r); printf "%s\t%-20s #%-5s %s\n", $1, r, $3, $4 }' |
+    fzf --delimiter=$'\t' --with-nth=2 --reverse --height=60% --prompt='issue> ' --header="${1:-Elige un issue}" |
+    cut -f1
+}
+
+desde_url() {
+  local re='^https://github\.com/([^/]+/[^/]+)/(issues|pull)/([0-9]+)'
+  [[ $1 =~ $re ]] || die "no reconozco ese link; pega el de un issue (…/issues/123)"
+  [ "${BASH_REMATCH[2]}" = issues ] || die "ese link es de un pull request; pega el del issue"
+  REPO=${BASH_REMATCH[1]}
+  NUM=${BASH_REMATCH[3]}
+}
+
+por_numero() {
+  local n=$1 aqui lineas cuantas url
+  [[ $n =~ ^[0-9]+$ ]] || die "'$n' no es un número de issue"
+  aqui=$(repo_de_aqui)
+  if [ -n "$aqui" ] && gh issue view "$n" -R "$aqui" --json number >/dev/null 2>&1; then
+    REPO=$aqui
+    NUM=$n
+    return
+  fi
+  lineas=$(mis_issues | awk -F'\t' -v n="$n" '$3 == n')
+  cuantas=$(printf '%s' "$lineas" | grep -c . || true)
+  case $cuantas in
+    0) die "no encontré el #$n en este repo ni entre tus issues abiertos; pega el link del issue" ;;
+    1) desde_url "$(printf '%s' "$lineas" | cut -f1)" ;;
+    *) url=$(printf '%s\n' "$lineas" | elegir "Hay varios #$n, elige uno") || exit 0
+       desde_url "$url" ;;
+  esac
+}
+
+# --- Nota diaria de Obsidian ---------------------------------------------
+# foco escribe directo en el archivo de la nota (no hace falta Obsidian abierto),
+# en su sección "## Foco" (si la nota no la tiene, la agrega antes de "## Bitácora"
+# o "## Notas"). Solo toca las líneas "- ⏱ …":
+# lo que escribas tú en esa sección se queda.
+
+# Carpeta de la bóveda: FOCO_BOVEDA, o la que tienes abierta en Obsidian (la última
+# usada si hay varias). Solo esas, para no escribir en una copia que Obsidian no ve.
+boveda() {
+  local v="" conf="$HOME/Library/Application Support/obsidian/obsidian.json"
+  if [ -n "${FOCO_BOVEDA:-}" ]; then
+    v=$FOCO_BOVEDA
+  elif [ -f "$conf" ]; then
+    v=$(jq -r '[.vaults[]] | (map(select(.open == true)) + (sort_by(.ts) | reverse)) | .[0].path // empty' "$conf" 2>/dev/null || true)
+  fi
+  if [ -n "$v" ] && [ -d "$v/.obsidian" ]; then echo "$v"; fi
+}
+
+# Ruta de la nota diaria de FECHA (YYYY-MM-DD); si no existe, la crea con la plantilla
+nota_del_dia() {
+  local bov=$1 fecha=$2 conf="$1/.obsidian/daily-notes.json" carpeta="" plantilla="" formato="" nota
+  if [ -f "$conf" ]; then
+    carpeta=$(jq -r '.folder // ""' "$conf")
+    plantilla=$(jq -r '.template // ""' "$conf")
+    formato=$(jq -r '.format // ""' "$conf")
+  fi
+  case $formato in
+    "" | YYYY-MM-DD) ;;
+    *) echo "foco: tu nota diaria usa el formato $formato; solo sé escribir en YYYY-MM-DD" >&2; return 1 ;;
+  esac
+  nota="$bov/${carpeta:+$carpeta/}$fecha.md"
+  if [ ! -f "$nota" ]; then
+    mkdir -p "$(dirname "$nota")"
+    [ -f "$bov/$plantilla" ] || plantilla="$plantilla.md"
+    if [ -f "$bov/$plantilla" ]; then
+      sed -e "s/{{date:YYYY-MM-DD}}/$fecha/g" -e "s/{{date}}/$fecha/g" -e "s/{{title}}/$fecha/g" "$bov/$plantilla" > "$nota"
+    else
+      printf '# %s\n' "$fecha" > "$nota"
+    fi
+  fi
+  echo "$nota"
+}
+
+# Líneas "- ⏱ …" de FECHA: una por issue, en el orden en que trabajaste en ellos
+lineas_foco() {
+  local fecha=$1
+  {
+    if [ -f "$REGISTRO" ]; then cat "$REGISTRO"; fi
+    if [ -f "$ACTUAL" ]; then
+      leer_actual
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\tdesde las %s\n' "$(date -r "$A_INICIO" +%F)" "$A_INICIO" "$(date +%s)" \
+        "$(($(date +%s) - A_INICIO))" "$A_REPO" "$A_NUM" "$A_TITULO" "$(date -r "$A_INICIO" +%H:%M)"
+    fi
+  } | awk -F'\t' -v fecha="$fecha" '
+    function dur(s) { return s >= 3600 ? sprintf("%dh%02d", s / 3600, (s % 3600) / 60) : sprintf("%dm", s / 60) }
+    $1 == fecha {
+      k = $5 "#" $6
+      if (!(k in seg)) { orden[++n] = k; repo[k] = $5; num[k] = $6 }
+      seg[k] += $4; tit[k] = $7; total += $4
+      if ($8 != "") curso[k] = $8
+    }
+    END {
+      for (i = 1; i <= n; i++) {
+        k = orden[i]; r = repo[k]; sub(/^[^\/]*\//, "", r)
+        linea = sprintf("- ⏱ %s · [%s#%s](https://github.com/%s/issues/%s) %s", dur(seg[k]), r, num[k], repo[k], num[k], tit[k])
+        if (k in curso) linea = linea " _(en curso, " curso[k] ")_"
+        print linea
+      }
+      if (n > 1) printf "- ⏱ Total: %s\n", dur(total)
+    }'
+}
+
+# Reescribe la sección "## Foco" de la nota de FECHA con lo que diga el registro
+anotar_en_obsidian() {
+  local fecha=$1 bov nota tmp
+  bov=$(boveda) || true
+  [ -n "$bov" ] || return 0
+  nota=$(nota_del_dia "$bov" "$fecha") || return 0
+  tmp=$(mktemp "${TMPDIR:-/tmp}/foco.XXXXXX")
+  FOCO_LINEAS=$(lineas_foco "$fecha") awk '
+    BEGIN { nuevas = ENVIRON["FOCO_LINEAS"]; hay = (nuevas != "") }
+    NR == FNR { if ($0 == "## Foco") existe = 1; next }   # primera pasada: ¿ya tiene la sección?
+    function seccion(   i, ini, fin) {
+      ini = 1; fin = nb; nb = 0
+      while (ini <= fin && propias[ini] ~ /^[ \t]*$/) ini++
+      while (fin >= ini && propias[fin] ~ /^[ \t]*$/) fin--
+      print "## Foco"
+      print ""
+      if (hay) print nuevas
+      if (ini <= fin) { if (hay) print ""; for (i = ini; i <= fin; i++) print propias[i] }
+      if (hay || ini <= fin) print ""
+    }
+    dentro && /^## / { seccion(); dentro = 0 }
+    dentro { if ($0 !~ /^- ⏱ /) propias[++nb] = $0; next }
+    $0 == "## Foco" { dentro = 1; next }
+    !existe && !puesta && hay && ($0 == "## Bitácora" || $0 == "## Notas") { print "## Foco"; print ""; print nuevas; print ""; puesta = 1 }
+    { print }
+    END {
+      if (dentro) seccion()
+      else if (!existe && !puesta && hay) { print ""; print "## Foco"; print ""; print nuevas }
+    }' "$nota" "$nota" > "$tmp" && cat "$tmp" > "$nota"
+  rm -f "$tmp"
+}
+
+empezar() {
+  local datos
+  datos=$(gh issue view "$NUM" -R "$REPO" --json title,url --jq '.url + "\t" + (.title | gsub("[\t\n]"; " "))' 2>/dev/null) ||
+    die "no encontré el issue #$NUM en $REPO"
+  URL=${datos%%$'\t'*}
+  TITULO=${datos#*$'\t'}
+
+  if [ -f "$ACTUAL" ]; then
+    leer_actual
+    if [ "$A_REPO" = "$REPO" ] && [ "$A_NUM" = "$NUM" ]; then
+      echo "Ya estás en #$NUM."
+      return
+    fi
+    parar
+  fi
+
+  printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$REPO" "$NUM" "$URL" "$TITULO" > "$ACTUAL"
+  avisar_barra
+  anotar_en_obsidian "$(date +%F)"
+  echo "▶ #$NUM $TITULO ($REPO)"
+  if [ "$(repo_de_aqui)" = "$REPO" ]; then
+    rama
+  else
+    echo "  Para su rama: entra a la carpeta del repo y corre  foco rama"
+  fi
+}
+
+parar() {
+  [ -f "$ACTUAL" ] || { echo "No hay ningún issue en foco."; return 0; }
+  leer_actual
+  local fin seg
+  fin=$(date +%s)
+  seg=$((fin - A_INICIO))
+  # Menos de un minuto no cuenta (por ejemplo, si cambiaste de issue por error)
+  if [ "$seg" -ge 60 ]; then
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -r "$A_INICIO" +%F)" "$A_INICIO" "$fin" "$seg" \
+      "$A_REPO" "$A_NUM" "$A_TITULO" >> "$REGISTRO"
+  fi
+  rm -f "$ACTUAL"
+  avisar_barra
+  anotar_en_obsidian "$(date -r "$A_INICIO" +%F)"
+  echo "⏹ #$A_NUM: $(duracion "$seg")"
+}
+
+# Rama "<número>-<título>" del issue en foco, en el repo de esta carpeta.
+# El mismo nombre sirve en cada repo que toque el issue.
+rama() {
+  [ -f "$ACTUAL" ] || die "no hay ningún issue en foco; empieza con: foco"
+  git rev-parse --git-dir >/dev/null 2>&1 || die "esta carpeta no es un repo de git"
+  leer_actual
+  local actual existente base nombre
+  actual=$(git branch --show-current)
+  case $actual in
+    "$A_NUM"-*) echo "  Ya estás en la rama $actual."; return 0 ;;
+  esac
+  if [ -n "$(git status --porcelain)" ]; then
+    echo "  Tienes cambios sin commit en $actual; no cambié de rama. Haz commit o stash y corre  foco rama"
+    return 0
+  fi
+
+  existente=$(git for-each-ref --format='%(refname:short)' "refs/heads/$A_NUM-*" | head -1)
+  if [ -n "$existente" ]; then
+    git switch -q "$existente"
+    echo "  Rama: $existente"
+    return 0
+  fi
+
+  git fetch -q origin || die "no pude traer las ramas de GitHub (git fetch)"
+  existente=$(git for-each-ref --format='%(refname:short)' "refs/remotes/origin/$A_NUM-*" | head -1)
+  if [ -n "$existente" ]; then
+    git switch -q --track "$existente"
+    echo "  Rama: ${existente#origin/} (ya estaba en GitHub)"
+    return 0
+  fi
+
+  base=$(git symbolic-ref -q --short refs/remotes/origin/HEAD || true)
+  if [ -z "$base" ]; then
+    git remote set-head origin --auto >/dev/null 2>&1 || true
+    base=$(git symbolic-ref -q --short refs/remotes/origin/HEAD || true)
+  fi
+  [ -n "$base" ] || die "no sé cuál es la rama principal de este repo"
+  nombre="$A_NUM-$(slug "$A_TITULO")"
+  git switch -q -c "$nombre" --no-track "$base"
+  echo "  Rama nueva: $nombre (desde $base)"
+}
+
+resumen() {
+  local desde=$1 etiqueta=$2
+  {
+    if [ -f "$REGISTRO" ]; then cat "$REGISTRO"; fi
+    if [ -f "$ACTUAL" ]; then
+      leer_actual
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s (en curso)\n' "$(date -r "$A_INICIO" +%F)" "$A_INICIO" "$(date +%s)" \
+        "$(($(date +%s) - A_INICIO))" "$A_REPO" "$A_NUM" "$A_TITULO"
+    fi
+  } | awk -F'\t' -v desde="$desde" -v etiqueta="$etiqueta" '
+    function dur(s) { return s >= 3600 ? sprintf("%dh%02d", s / 3600, (s % 3600) / 60) : sprintf("%dm", s / 60) }
+    $1 >= desde { k = $5 "#" $6; seg[k] += $4; tit[k] = $7; total += $4 }
+    END {
+      if (total == 0) { print "Nada registrado " etiqueta "."; exit }
+      orden = "sort -t \"\t\" -k1,1nr | cut -f2-"
+      for (k in seg) { r = k; sub(/^[^\/]*\//, "", r); printf "%d\t%7s  %-24s %s\n", seg[k], dur(seg[k]), r, tit[k] | orden }
+      close(orden)
+      printf "%7s  total %s\n", dur(total), etiqueta
+    }'
+}
+
+case "${1:-}" in
+  "")
+    url=$(mis_issues | elegir) || exit 0
+    [ -n "$url" ] || exit 0
+    desde_url "$url"
+    empezar ;;
+  https://*) desde_url "$1"; empezar ;;
+  [0-9]* | '#'*) por_numero "${1#\#}"; empezar ;;
+  rama) rama ;;
+  off | parar | stop) parar ;;
+  hoy) resumen "$(date +%F)" "hoy" ;;
+  semana) resumen "$(date -v-mon +%F)" "esta semana" ;;
+  ayuda | -h | --help) sed -n '2,13p' "$0" | sed -E 's/^# ?//' ;;
+  *) die "no entiendo '$1'. Mira: foco ayuda" ;;
+esac
