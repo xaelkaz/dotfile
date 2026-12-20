@@ -57,11 +57,12 @@ export PATH="/Users/xbernikov/.antigravity/antigravity/bin:$PATH"
 ########################################
 # Obsidian CLI: tasks con timestamps
 # - ot <cliente> "<texto>"  -> crea task con created time
-# - ohoy <cliente>          -> lista pendientes de HOY por cliente
-# - ocli <cliente>          -> lista pendientes en TODO el vault por cliente
-# - ostats <cliente>        -> stats (pendientes / completadas) por cliente
+# - ohoy [cliente]          -> pendientes de HOY, con su número de línea
+# - ocli [cliente]          -> pendientes en TODO el vault (nota:línea)
+# - ostats [cliente]        -> cuántas pendientes y completadas
 # - odaily_path             -> path ABS del daily de hoy
-# - odone <line_number>     -> marca done
+# - odone <line_number>     -> marca done (la línea sale en ohoy)
+# Sin cliente, ohoy/ocli/ostats toman las tareas de todos los clientes.
 ########################################
 
 # ot CLIENTE "texto"
@@ -73,22 +74,38 @@ ot () {
   obsidian daily:append content="- [ ] ${text} #cli/${client} [c=${ts}]"
 }
 
-# pendientes HOY por cliente (solo tasks abiertas)
+# _otareas CLIENTE <filtros de "obsidian tasks">
+# Saca "nota<TAB>línea<TAB>tarea" de las tareas con #cli/CLIENTE (o
+# cualquier #cli/ si CLIENTE va vacío). #cli/zuma no se confunde con
+# #cli/zumapro, y Zuma = zuma, como en Obsidian. Lo que no sea una tarea
+# (p. ej. "Obsidian no está abierto") sale por stderr para que no pase
+# como "0 tareas".
+_otareas () {
+  local client="$1"; shift
+  command obsidian tasks "$@" format=tsv | command awk -F'\t' -v cli="$client" '
+    BEGIN { cli = tolower(cli)
+            pat = (cli == "") ? "#cli/[[:alnum:]_-]" : "#cli/" cli "([^[:alnum:]_-]|$)" }
+    NF >= 4 { if (tolower($2) ~ pat) print $(NF-1) "\t" $NF "\t" $2; next }
+    $0 != "" && $0 != "No tasks found." { print > "/dev/stderr" }'
+}
+
+# pendientes HOY: "línea  tarea" (la línea es la que pide odone)
 ohoy () {
-  obsidian daily:read | grep "#cli/$1" | grep "\[ \]"
+  _otareas "$1" daily todo | command cut -f2-
 }
 
-# pendientes en TODO el vault por cliente
+# pendientes en TODO el vault: "nota:línea  tarea"
 ocli () {
-  obsidian search query="#cli/$1 -[x]"
+  _otareas "$1" todo | command awk -F'\t' '{ print $1 ":" $2 "\t" $3 }'
 }
 
-# stats por cliente
+# cuántas pendientes y completadas
 ostats () {
-  echo "Pendientes:"
-  obsidian search query="#cli/$1 -[x]" total
-  echo "Completadas:"
-  obsidian search query="#cli/$1 [x]" total
+  local pend hechas
+  pend=$(_otareas "$1" todo | command wc -l | command tr -d ' ')
+  hechas=$(_otareas "$1" done | command wc -l | command tr -d ' ')
+  echo "Pendientes:  $pend"
+  echo "Completadas: $hechas"
 }
 
 # Path absoluto del vault activo
@@ -99,7 +116,7 @@ ovault_path () {
 # Path absoluto del daily de hoy (vault + path relativo)
 odaily_path () {
   local rel vault
-  rel="$(command obsidian daily silent | command tail -n 1)"  # ej: Daily/2026-02-11.md
+  rel="$(command obsidian daily:path | command tail -n 1)"  # ej: Daily/2026-02-11.md (no abre la nota)
   vault="$(ovault_path)"
   echo "${vault%/}/${rel}"
 }
