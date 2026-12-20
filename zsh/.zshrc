@@ -134,5 +134,5 @@ export PATH="/Users/xbernikov/.local/bin:$PATH"
 export PATH="/Users/xbernikov/.antigravity-ide/antigravity-ide/bin:$PATH"
 
 # >>> railway initialize >>>
-[ -f "$HOME/.railway/env" ] && source "$HOME/.railway/env"
+if [ -f "$HOME/.railway/env" ]; then source "$HOME/.railway/env"; fi
 # <<< railway initialize <<<
