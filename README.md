@@ -27,44 +27,37 @@ Configuración personal para macOS, gestionada con [GNU Stow](https://www.gnu.or
 ## Instalación en una Mac nueva
 
 ```bash
-# 1. Homebrew
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-eval "$(/opt/homebrew/bin/brew shellenv)"
+# 1. Command Line Tools (git, make). Se abre una ventana: espera a que termine.
+xcode-select --install
 
-# 2. Llave SSH (restaurar ~/.ssh/id_ed25519 desde el respaldo, o crear una nueva
-#    con `ssh-keygen -t ed25519` y agregarla en GitHub)
-chmod 600 ~/.ssh/id_ed25519
+# 2. Llave SSH desde el respaldo (o crea una nueva con `ssh-keygen -t ed25519`
+#    y agrégala en GitHub)
+mkdir -p ~/.ssh && chmod 700 ~/.ssh
+cp <respaldo>/ssh/id_ed25519 <respaldo>/ssh/id_ed25519.pub ~/.ssh/
+chmod 600 ~/.ssh/id_ed25519 && chmod 644 ~/.ssh/id_ed25519.pub
 
-# 3. Clonar el repo
+# 3. Clonar el repo y correr el bootstrap
 git clone git@github.com:xaelkaz/dotfile.git ~/dotfile
-cd ~/dotfile
-
-# 4. Instalar todo lo de Homebrew
-brew bundle --file=Brewfile
-
-# 5. oh-my-zsh (el .zshrc lo usa) — sin que reemplace el .zshrc
-RUNZSH=no KEEP_ZSHRC=yes sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
-rm -f ~/.zshrc ~/.zprofile   # los genera el instalador / macOS; los reemplaza el symlink
-
-# 6. Crear los symlinks
-./install.sh
-
-# 7. VS Code
-cp vscode/*.json ~/Library/Application\ Support/Code/User/
-
-# 8. tmux: plugins con TPM
-git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm   # luego prefix + I dentro de tmux
+cd ~/dotfile && ./bootstrap.sh
 ```
 
-`install.sh` usa `stow --no-folding`, así que enlaza archivo por archivo y nunca una carpeta entera (por ejemplo, `~/.ssh` o `~/.claude` siguen siendo carpetas reales). Si Stow se queja de un archivo que ya existe, bórralo o muévelo y vuelve a correr el script.
+`bootstrap.sh` hace todo lo demás, en este orden: Homebrew, `brew bundle`, symlinks (`install.sh`), oh-my-zsh y zsh-autosuggestions, Rust con rust-analyzer, SbarLua y la fuente de íconos de SketchyBar, plugins de tmux (TPM), Ruby con asdf, plugins de Neovim, y arranca SketchyBar y AeroSpace. Cada paso revisa primero si ya está hecho, así que se puede volver a correr sin miedo; `./bootstrap.sh --check` solo muestra qué falta.
+
+Al final imprime lo que macOS no deja automatizar: el permiso de Accesibilidad de AeroSpace, iniciar sesión en apps y `gh auth login` / `heroku login`.
+
+`install.sh` usa `stow --no-folding`, así que enlaza archivo por archivo y nunca una carpeta entera (por ejemplo, `~/.ssh` o `~/.claude` siguen siendo carpetas reales). Si ya hay un archivo real donde va un symlink, lo mueve a `~/.dotfiles-backup/<fecha>/` en vez de fallar.
+
+VS Code (opcional, no está en el Brewfile): `cp vscode/*.json ~/Library/Application\ Support/Code/User/`
 
 ## Uso diario
 
 ```bash
 cd ~/dotfile
 
-# Actualizar el Brewfile después de instalar o quitar algo
-brew bundle dump --file=Brewfile --force
+# El Brewfile se edita a mano (agregar o quitar una línea) y luego:
+brew bundle --file=Brewfile                    # instala lo que falte
+brew bundle cleanup --file=Brewfile --force    # desinstala lo que no esté en él
+# (no uses `brew bundle dump --force`: borra los comentarios y mete todo lo instalado)
 
 # Re-crear symlinks tras añadir archivos nuevos a un paquete
 ./install.sh
@@ -74,6 +67,6 @@ Como los symlinks apuntan al repo, basta editar cualquier config, hacer `git add
 
 ## Notas
 
-- **SketchyBar** requiere Lua y los helpers compilados en `sketchybar/helpers` (`make` dentro de esa carpeta).
+- **SketchyBar**: `bootstrap.sh` instala SbarLua y `sketchybar-app-font`; los helpers de `sketchybar/helpers` se compilan solos al arrancar la barra.
 - **Neovim**: lazy.nvim instala los plugins automáticamente al primer arranque (`lazy-lock.json` fija las versiones).
 - **Claude Code**: los skills no se versionan aquí. Se instalan desde sus repos para que se mantengan actualizados: los de Android desde [android/skills](https://github.com/android/skills) (con `android skills add`) y los de Compose de skydoves desde su repo. Los que sincroniza claude.ai vuelven solos al iniciar sesión.

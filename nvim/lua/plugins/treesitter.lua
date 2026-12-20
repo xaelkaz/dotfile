@@ -1,6 +1,9 @@
 return {
   {
     "nvim-treesitter/nvim-treesitter",
+    -- Upstream cambió su rama principal a "main", una reescritura sin
+    -- `nvim-treesitter.configs`. Esta config usa la API de "master".
+    branch = "master",
     build = ":TSUpdate",
     -- Neovim 0.12 removed the `all = false` compatibility shape for query
     -- handlers: match[id] is now always a TSNode[], never a bare TSNode.
