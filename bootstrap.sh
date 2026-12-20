@@ -110,6 +110,18 @@ install_app_font() {
     https://github.com/kvndrsslr/sketchybar-app-font/releases/download/v2.0.5/sketchybar-app-font.ttf
 }
 
+# --- macOS: ocultar la barra de menús y el Dock (SketchyBar y AeroSpace usan ese espacio) ---
+has_macos_prefs() {
+  [ "$(defaults read NSGlobalDomain _HIHideMenuBar)" = 1 ] &&
+    [ "$(defaults read com.apple.dock autohide)" = 1 ]
+}
+apply_macos_prefs() {
+  defaults write NSGlobalDomain _HIHideMenuBar -bool true
+  defaults write com.apple.dock autohide -bool true
+  killall Dock
+  echo "  Cierra sesión y vuelve a entrar para que la barra de menús se oculte en todas las apps."
+}
+
 has_sketchybar_running() { brew services info sketchybar --json | jq -e '.[0].running'; }
 start_sketchybar() { brew services start sketchybar; }
 
@@ -161,6 +173,7 @@ run_step "zsh-autosuggestions"          has_autosugg          install_autosugg
 run_step "Rust + rust-analyzer"         has_rust              install_rust
 run_step "SbarLua (SketchyBar)"         has_sbarlua           install_sbarlua
 run_step "Fuente de íconos (SketchyBar)" has_app_font         install_app_font
+run_step "Barra de menús y Dock ocultos" has_macos_prefs      apply_macos_prefs
 run_step "SketchyBar corriendo"         has_sketchybar_running start_sketchybar
 run_step "Plugins de tmux"              has_tmux_plugins      install_tmux_plugins
 run_step "Ruby $RUBY_VERSION"           has_ruby              install_ruby

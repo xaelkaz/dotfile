@@ -5,6 +5,10 @@ local app_icons = require("helpers.app_icons")
 
 local spaces = {}
 
+-- Eventos que dispara AeroSpace (exec-on-workspace-change y on-focus-changed en aerospace.toml)
+sbar.add("event", "aerospace_workspace_change")
+sbar.add("event", "aerospace_focus_change")
+
 local workspaces = get_workspaces()
 local current_workspace = get_current_workspace()
 local function split(str, sep)

@@ -41,7 +41,7 @@ git clone git@github.com:xaelkaz/dotfile.git ~/dotfile
 cd ~/dotfile && ./bootstrap.sh
 ```
 
-`bootstrap.sh` hace todo lo demás, en este orden: Homebrew, `brew bundle`, symlinks (`install.sh`), oh-my-zsh y zsh-autosuggestions, Rust con rust-analyzer, SbarLua y la fuente de íconos de SketchyBar, plugins de tmux (TPM), Ruby con asdf, plugins de Neovim, y arranca SketchyBar y AeroSpace. Cada paso revisa primero si ya está hecho, así que se puede volver a correr sin miedo; `./bootstrap.sh --check` solo muestra qué falta.
+`bootstrap.sh` hace todo lo demás, en este orden: Homebrew, `brew bundle`, symlinks (`install.sh`), oh-my-zsh y zsh-autosuggestions, Rust con rust-analyzer, SbarLua y la fuente de íconos de SketchyBar, oculta la barra de menús de macOS y el Dock, plugins de tmux (TPM), Ruby con asdf, plugins de Neovim, y arranca SketchyBar y AeroSpace. Cada paso revisa primero si ya está hecho, así que se puede volver a correr sin miedo; `./bootstrap.sh --check` solo muestra qué falta.
 
 Al final imprime lo que macOS no deja automatizar: el permiso de Accesibilidad de AeroSpace, iniciar sesión en apps y `gh auth login` / `heroku login`.
 
