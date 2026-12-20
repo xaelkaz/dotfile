@@ -42,6 +42,7 @@ brew "pkgconf"
 # --- Android ---
 cask "temurin@17"              # JDK 17 (tu .zshrc lo busca)
 cask "android-platform-tools"  # adb, fastboot
+brew "scrcpy"                  # ver y controlar el teléfono Android en la Mac
 
 # --- Escritorio: AeroSpace + SketchyBar ---
 cask "nikitabobko/tap/aerospace", trusted: true

@@ -1,0 +1,195 @@
+#!/bin/bash
+# cel: ver y controlar tu teléfono Android en una ventana de la Mac (usa scrcpy).
+#
+#   cel              abrir el teléfono (si hay varios conectados, eliges de una lista)
+#   cel galaxy       abrir el teléfono cuyo nombre o código contiene "galaxy"
+#   cel grabar       abrirlo y grabar un video en ~/Movies/cel (para mostrar un bug)
+#   cel lista        ver tus teléfonos conectados y qué le falta a cada uno
+#
+# Las opciones que empiezan con - pasan directo a scrcpy, por ejemplo `cel -S`
+# (apaga la pantalla del teléfono mientras lo usas desde la Mac).
+# El teléfono necesita la depuración USB activada y haber autorizado esta Mac.
+set -euo pipefail
+
+# SketchyBar lo llama sin el PATH de tu shell
+case ":$PATH:" in *:/opt/homebrew/bin:*) ;; *) PATH="$PATH:/opt/homebrew/bin" ;; esac
+
+DIR="${CEL_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/cel}"
+NOMBRES="$DIR/nombres" # código  nombre  (para no preguntarle al teléfono cada vez)
+VIDEOS="${CEL_VIDEOS:-$HOME/Movies/cel}"
+mkdir -p "$DIR"
+
+# Si lo abriste desde la barra no hay terminal donde leer el error: avisa con una notificación
+die() {
+  echo "cel: $*" >&2
+  if [ ! -t 2 ]; then
+    osascript -e "display notification \"$*\" with title \"cel\"" >/dev/null 2>&1 || true
+  fi
+  exit 1
+}
+
+# Una línea por teléfono: código  estado (device = listo, unauthorized, offline…)
+telefonos() {
+  adb devices 2>/dev/null | awk '$1 != "List" && $1 !~ /^\*/ && NF >= 2 { print $1 "\t" $2 }'
+}
+
+# El nombre que tiene el teléfono en sus Ajustes (ej. "Galaxy S24"), o su modelo.
+# Solo sirve con un teléfono listo; adb shell lee stdin, por eso el </dev/null.
+nombre() {
+  local n
+  n=$(awk -F'\t' -v s="$1" '$1 == s { print $2; exit }' "$NOMBRES" 2>/dev/null || true)
+  if [ -z "$n" ]; then
+    n=$(adb -s "$1" shell settings get global device_name </dev/null 2>/dev/null | tr -d '\r' || true)
+    if [ -z "$n" ] || [ "$n" = null ]; then
+      n=$(adb -s "$1" shell getprop ro.product.model </dev/null 2>/dev/null | tr -d '\r' || true)
+    fi
+    if [ -z "$n" ]; then
+      printf '%s' "$1"
+      return
+    fi
+    printf '%s\t%s\n' "$1" "$n" >>"$NOMBRES"
+  fi
+  printf '%s' "$n"
+}
+
+# Qué le falta a un teléfono que no está listo
+que_falta() {
+  case "$1" in
+    unauthorized) echo "falta autorizar esta Mac: desbloquéalo y toca Permitir" ;;
+    offline) echo "no responde: desconecta y vuelve a conectar el cable" ;;
+    no) echo "macOS no deja usarlo: desconecta y vuelve a conectar el cable" ;;
+    *) echo "está en modo $1" ;;
+  esac
+}
+
+lista() {
+  local filas s st
+  filas=$(telefonos)
+  if [ -z "$filas" ]; then
+    echo "No hay ningún teléfono conectado. Conéctalo con el cable y activa la depuración USB."
+    return
+  fi
+  while IFS=$'\t' read -r s st; do
+    if [ "$st" = device ]; then
+      printf '  📱 %-20s %s  listo\n' "$(nombre "$s")" "$s"
+    else
+      printf '  ⚠️  %-20s %s\n' "$s" "$(que_falta "$st")"
+    fi
+  done <<<"$filas"
+}
+
+# Para SketchyBar: código  estado  nombre (el nombre solo si está listo)
+estado() {
+  local filas s st
+  filas=$(telefonos)
+  [ -n "$filas" ] || return 0
+  while IFS=$'\t' read -r s st; do
+    if [ "$st" = device ]; then
+      printf '%s\t%s\t%s\n' "$s" "$st" "$(nombre "$s")"
+    else
+      printf '%s\t%s\t\n' "$s" "$st"
+    fi
+  done <<<"$filas"
+}
+
+# Elige un teléfono listo cuyo nombre o código contenga $1 y deja NOMBRE y SERIAL
+elegir() {
+  local filtro filas linea s st cuantos
+  filtro=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  filas=""
+  while IFS=$'\t' read -r s st; do
+    [ "$st" = device ] || continue
+    linea="$(nombre "$s")"$'\t'"$s"
+    if [ -z "$filtro" ] || printf '%s' "$linea" | tr '[:upper:]' '[:lower:]' | grep -qF -- "$filtro"; then
+      filas="$filas$linea"$'\n'
+    fi
+  done <<<"$(telefonos)"
+  filas=${filas%$'\n'}
+
+  if [ -z "$filas" ]; then
+    if [ -n "$1" ]; then
+      echo "Ningún teléfono listo se llama \"$1\"." >&2
+    else
+      echo "Ningún teléfono está listo todavía." >&2
+    fi
+    lista >&2
+    exit 1
+  fi
+
+  cuantos=$(printf '%s\n' "$filas" | wc -l | tr -d ' ')
+  if [ "$cuantos" -eq 1 ]; then
+    linea=$filas
+  elif [ -t 0 ] && command -v fzf >/dev/null 2>&1; then
+    linea=$(printf '%s\n' "$filas" | fzf --delimiter=$'\t' --prompt='Teléfono > ' --height=40% --reverse) || exit 0
+  else
+    linea=$(printf '%s\n' "$filas" | head -n 1)
+  fi
+  IFS=$'\t' read -r NOMBRE SERIAL <<<"$linea"
+}
+
+# Abre la ventana del teléfono sin ocupar la terminal. Recibe opciones extra de scrcpy.
+abrir() {
+  local log="$DIR/scrcpy-$SERIAL.log" pid
+  nohup scrcpy --serial="$SERIAL" --window-title="$NOMBRE" --stay-awake "$@" >"$log" 2>&1 </dev/null &
+  pid=$!
+  # Si algo falla, scrcpy se cierra en el primer segundo
+  sleep 2
+  if ! kill -0 "$pid" 2>/dev/null; then
+    tail -n 5 "$log" >&2
+    die "scrcpy no pudo abrir $NOMBRE (detalle en $log)"
+  fi
+}
+
+case "${1:-}" in
+  ayuda | help | -h | --help)
+    sed -n '2,11p' "$0" | sed -E 's/^# ?//'
+    exit 0
+    ;;
+  estado)
+    # La barra pregunta cada pocos segundos: sin adb no hay nada que mostrar, y sin avisos
+    command -v adb >/dev/null 2>&1 && estado
+    exit 0
+    ;;
+esac
+
+command -v adb >/dev/null 2>&1 || die "falta adb: brew install --cask android-platform-tools"
+
+case "${1:-}" in
+  lista | ls)
+    lista
+    exit 0
+    ;;
+esac
+
+grabar=0
+if [ "${1:-}" = grabar ]; then
+  grabar=1
+  shift
+fi
+filtro=""
+extra=()
+for a in "$@"; do
+  case "$a" in
+    -*) extra+=("$a") ;;
+    *) filtro="$a" ;;
+  esac
+done
+
+command -v scrcpy >/dev/null 2>&1 || die "falta scrcpy: brew install scrcpy"
+elegir "$filtro"
+
+if [ "$grabar" = 1 ]; then
+  mkdir -p "$VIDEOS"
+  video="$VIDEOS/$(date +%F_%H%M)_$(printf '%s' "$NOMBRE" | tr -cs 'A-Za-z0-9' '-').mp4"
+  extra+=("--record=$video")
+fi
+
+# Bash 3.2 da error con un arreglo vacío bajo set -u; así no
+abrir ${extra[@]+"${extra[@]}"}
+
+if [ "$grabar" = 1 ]; then
+  echo "🔴 Grabando $NOMBRE en ${video/#$HOME/~}"
+  echo "   Cierra la ventana del teléfono para terminar el video."
+else
+  echo "📱 $NOMBRE abierto. Atrás: clic derecho · cierra la ventana para terminar."
+fi

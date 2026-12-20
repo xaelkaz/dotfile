@@ -183,3 +183,8 @@ run = 'move-node-to-workspace 3'
 [[on-window-detected]]
 if.app-id = 'com.mitchellh.ghostty'
 run = 'move-node-to-workspace 4'
+
+# La pantalla del teléfono (scrcpy) flota con su forma de teléfono, sin estirarse
+[[on-window-detected]]
+if.app-name-regex-substring = 'scrcpy'
+run = 'layout floating'

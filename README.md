@@ -20,7 +20,7 @@ Configuración personal para macOS, gestionada con [GNU Stow](https://www.gnu.or
 | `asdf`       | `~`                        | `.tool-versions` |
 | `ideavim`    | `~`                        | `.ideavimrc` (Android Studio / JetBrains) |
 | `claude`     | `~`                        | Claude Code: solo `~/.claude/settings.json` |
-| `bin`        | `~/.local/bin`             | Scripts propios: `foco` (reloj por issue de GitHub) |
+| `bin`        | `~/.local/bin`             | Scripts propios: `foco` (reloj por issue de GitHub) y `cel` (teléfono Android en la Mac) |
 | `tmux`       | `~/.tmux.conf`             | tmux con TPM (prefix `C-a`, tokyo-night, resurrect + continuum) |
 | `vscode`     | copia manual               | `settings.json` y `keybindings.json` de VS Code |
 | `skhd`, `yabai` | —                       | Legacy, reemplazados por AeroSpace |
@@ -82,6 +82,20 @@ foco hoy             # horas por issue (también: foco semana)
 El reloj va por issue, no por repo: si un issue toca el backend y la app, sigue corriendo mientras pasas de una carpeta a otra, y `foco rama` crea la misma rama en cada repo. Cambiar de issue guarda el tiempo del anterior.
 
 El tiempo se guarda en `~/.local/state/foco/registro.tsv` y en la nota diaria de Obsidian de la bóveda que tengas abierta, en una sección `## Foco` antes de `## Notas` (una línea por issue con su link, y el total). Si la nota del día no existe, `foco` la crea con tu plantilla. Solo reescribe las líneas `- ⏱ …`: lo que escribas tú en esa sección se queda.
+
+### cel: el teléfono Android en la Mac
+
+`cel` abre la pantalla de tu teléfono en una ventana de la Mac con [scrcpy](https://github.com/Genymobile/scrcpy): lo usas con el mouse y el teclado, copias y pegas entre los dos, y arrastras un APK a la ventana para instalarlo. AeroSpace deja esa ventana flotando, con su forma de teléfono.
+
+```bash
+cel              # abrir el teléfono (si hay varios, eliges de una lista)
+cel galaxy       # el teléfono cuyo nombre o código contiene "galaxy"
+cel grabar       # abrirlo y grabar un video en ~/Movies/cel (para mostrar un bug)
+cel lista        # tus teléfonos conectados y qué le falta a cada uno
+cel -S           # las opciones con - pasan a scrcpy (-S apaga la pantalla del teléfono)
+```
+
+El teléfono necesita la depuración USB activada y haber autorizado esta Mac (el aviso "¿Permitir depuración USB?" la primera vez que lo conectas). Cuando hay uno conectado aparece un ícono en SketchyBar: verde si está listo (clic para abrirlo) y naranja si falta tocar Permitir.
 
 ## Notas
 
