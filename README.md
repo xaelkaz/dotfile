@@ -19,7 +19,7 @@ Configuración personal para macOS, gestionada con [GNU Stow](https://www.gnu.or
 | `ssh`        | `~`                        | Solo `~/.ssh/config` — **las llaves no van en el repo** |
 | `asdf`       | `~`                        | `.tool-versions` |
 | `ideavim`    | `~`                        | `.ideavimrc` (Android Studio / JetBrains) |
-| `claude`     | `~`                        | Claude Code: `~/.claude/settings.json` y skills propios |
+| `claude`     | `~`                        | Claude Code: solo `~/.claude/settings.json` |
 | `tmux`       | `~/.tmux.conf`             | tmux con TPM (prefix `C-a`, tokyo-night, resurrect + continuum) |
 | `vscode`     | copia manual               | `settings.json` y `keybindings.json` de VS Code |
 | `skhd`, `yabai` | —                       | Legacy, reemplazados por AeroSpace |
@@ -76,4 +76,4 @@ Como los symlinks apuntan al repo, basta editar cualquier config, hacer `git add
 
 - **SketchyBar** requiere Lua y los helpers compilados en `sketchybar/helpers` (`make` dentro de esa carpeta).
 - **Neovim**: lazy.nvim instala los plugins automáticamente al primer arranque (`lazy-lock.json` fija las versiones).
-- **Claude Code**: los skills que sincroniza claude.ai (`skills/synced`) no se versionan; vuelven solos al iniciar sesión.
+- **Claude Code**: los skills no se versionan aquí. Se instalan desde sus repos para que se mantengan actualizados: los de Android desde [android/skills](https://github.com/android/skills) (con `android skills add`) y los de Compose de skydoves desde su repo. Los que sincroniza claude.ai vuelven solos al iniciar sesión.
