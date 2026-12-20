@@ -29,8 +29,10 @@ die() {
 }
 
 # Una línea por teléfono: código  estado (device = listo, unauthorized, offline…)
+# Sin los "offline": casi siempre es otro aparato USB que adb confunde con un
+# teléfono (como la cámara NearStream). Un teléfono así vuelve al reconectar el cable.
 telefonos() {
-  adb devices 2>/dev/null | awk '$1 != "List" && $1 !~ /^\*/ && NF >= 2 { print $1 "\t" $2 }'
+  adb devices 2>/dev/null | awk '$1 != "List" && $1 !~ /^\*/ && NF >= 2 && $2 != "offline" { print $1 "\t" $2 }'
 }
 
 # El nombre que tiene el teléfono en sus Ajustes (ej. "Galaxy S24"), o su modelo.
@@ -52,18 +54,25 @@ nombre() {
   printf '%s' "$n"
 }
 
+# Nombre del aparato USB con ese código (ej. "SAMSUNG_Android"), para los que
+# no están listos: adb a veces confunde otros aparatos (un micrófono) con teléfonos
+nombre_usb() {
+  ioreg -p IOUSB -l -w0 2>/dev/null | awk -F'" = "' -v s="$1" '
+    /"USB Serial Number" = / { sub(/"$/, "", $2); este = ($2 == s) }
+    este && /"USB Product Name" = / { sub(/"$/, "", $2); print $2; exit }' || true
+}
+
 # Qué le falta a un teléfono que no está listo
 que_falta() {
   case "$1" in
     unauthorized) echo "falta autorizar esta Mac: desbloquéalo y toca Permitir" ;;
-    offline) echo "no responde: desconecta y vuelve a conectar el cable" ;;
     no) echo "macOS no deja usarlo: desconecta y vuelve a conectar el cable" ;;
     *) echo "está en modo $1" ;;
   esac
 }
 
 lista() {
-  local filas s st
+  local filas s st n
   filas=$(telefonos)
   if [ -z "$filas" ]; then
     echo "No hay ningún teléfono conectado. Conéctalo con el cable y activa la depuración USB."
@@ -73,14 +82,15 @@ lista() {
     if [ "$st" = device ]; then
       printf '  📱 %-20s %s  listo\n' "$(nombre "$s")" "$s"
     else
-      printf '  ⚠️  %-20s %s\n' "$s" "$(que_falta "$st")"
+      n=$(nombre_usb "$s")
+      printf '  ⚠️  %-20s %s\n' "${n:-$s}" "$(que_falta "$st")"
     fi
   done <<<"$filas"
 }
 
 # Para SketchyBar: código  estado  nombre (el nombre solo si está listo)
 estado() {
-  local filas s st
+  local filas s st n
   filas=$(telefonos)
   [ -n "$filas" ] || return 0
   while IFS=$'\t' read -r s st; do
