@@ -3,5 +3,6 @@ zed/prompts/*
 .claude/
 .DS_Store
 **/.DS_Store
-claude/.claude/skills/synced/
+# Los skills se instalan desde sus repos; aquí solo va settings.json
+claude/.claude/skills/
 !claude/.claude/
