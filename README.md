@@ -76,8 +76,11 @@ foco <link>          # el issue de ese link, desde cualquier carpeta
 foco 2363            # el #2363 del repo de esta carpeta, o de tus issues asignados
 foco rama            # crear o cambiar a la rama "2363-titulo" en el repo de esta carpeta
 foco off             # parar el reloj
-foco hoy             # horas por issue (también: foco semana)
+foco hoy             # horas por issue de hoy
+foco semana          # horas de la semana por sprint y por issue
 ```
+
+`foco semana` agrupa los issues por su campo **Sprint** de GitHub Projects (el de los tableros de la organización). Para leer los tableros, `gh` necesita un permiso más, una sola vez: `gh auth refresh -s read:project`. Sin ese permiso o sin internet, muestra todo bajo "Sin sprint" y avisa. Si el campo se llama distinto en tus tableros, ponle el nombre en `FOCO_CAMPO_SPRINT`.
 
 El reloj va por issue, no por repo: si un issue toca el backend y la app, sigue corriendo mientras pasas de una carpeta a otra, y `foco rama` crea la misma rama en cada repo. Cambiar de issue guarda el tiempo del anterior.
 

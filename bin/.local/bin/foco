@@ -6,7 +6,8 @@
 #   foco 2363            el #2363 del repo de esta carpeta, o de tus issues asignados
 #   foco rama            crear o cambiar a la rama del issue en el repo de esta carpeta
 #   foco off             parar el reloj
-#   foco hoy | semana    horas por issue
+#   foco hoy             horas por issue de hoy
+#   foco semana          horas de la semana por sprint (del tablero de GitHub) y por issue
 #
 # El reloj va por issue, no por repo: si el issue toca dos repos, el reloj sigue
 # corriendo mientras pasas de una carpeta a otra. El tiempo se guarda en
@@ -286,16 +287,19 @@ rama() {
   echo "  Rama nueva: $nombre (desde $base)"
 }
 
+# El registro más el issue en curso (con su tiempo hasta ahora), mismo formato
+registro_con_actual() {
+  if [ -f "$REGISTRO" ]; then cat "$REGISTRO"; fi
+  if [ -f "$ACTUAL" ]; then
+    leer_actual
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s (en curso)\n' "$(date -r "$A_INICIO" +%F)" "$A_INICIO" "$(date +%s)" \
+      "$(($(date +%s) - A_INICIO))" "$A_REPO" "$A_NUM" "$A_TITULO"
+  fi
+}
+
 resumen() {
   local desde=$1 etiqueta=$2
-  {
-    if [ -f "$REGISTRO" ]; then cat "$REGISTRO"; fi
-    if [ -f "$ACTUAL" ]; then
-      leer_actual
-      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s (en curso)\n' "$(date -r "$A_INICIO" +%F)" "$A_INICIO" "$(date +%s)" \
-        "$(($(date +%s) - A_INICIO))" "$A_REPO" "$A_NUM" "$A_TITULO"
-    fi
-  } | awk -F'\t' -v desde="$desde" -v etiqueta="$etiqueta" '
+  registro_con_actual | awk -F'\t' -v desde="$desde" -v etiqueta="$etiqueta" '
     function dur(s) { return s >= 3600 ? sprintf("%dh%02d", s / 3600, (s % 3600) / 60) : sprintf("%dm", s / 60) }
     $1 >= desde { k = $5 "#" $6; seg[k] += $4; tit[k] = $7; total += $4 }
     END {
@@ -305,6 +309,62 @@ resumen() {
       close(orden)
       printf "%7s  total %s\n", dur(total), etiqueta
     }'
+}
+
+# Sprint de cada issue: el campo "Sprint" (FOCO_CAMPO_SPRINT) de sus tableros de
+# GitHub Projects. Lee "owner/repo<TAB>número" y escribe "owner/repo#número<TAB>sprint"
+# (sprint vacío si no tiene). Una sola consulta a GitHub para todos los issues;
+# necesita el permiso read:project de gh.
+sprints() {
+  local campo=${FOCO_CAMPO_SPRINT:-Sprint} q="" i=0 repo num salida idx sprint
+  local claves=()
+  while IFS=$'\t' read -r repo num; do
+    [[ $repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && $num =~ ^[0-9]+$ ]] || continue
+    claves[i]="$repo#$num"
+    q+=" i$i: repository(owner: \"${repo%%/*}\", name: \"${repo#*/}\") { issue(number: $num) {"
+    q+=" projectItems(first: 10) { nodes { fieldValues(first: 30) { nodes {"
+    q+=" ... on ProjectV2ItemFieldIterationValue { title field { ... on ProjectV2FieldCommon { name } } }"
+    q+=" } } } } } }"
+    i=$((i + 1))
+  done
+  [ "$i" -gt 0 ] || return 0
+  salida=$(gh api graphql -f query="query {$q }" 2>/dev/null | jq -r --arg campo "$campo" '
+    .data // {} | to_entries[] | (.key | ltrimstr("i")) + "\t" +
+      ([.value.issue.projectItems.nodes[]?.fieldValues.nodes[]? | select(.field.name? == $campo) | .title] | first // "")' 2>/dev/null) || true
+  if [ -z "$salida" ]; then
+    echo "foco: no pude leer los sprints de GitHub (¿sin internet, o falta: gh auth refresh -s read:project?)" >&2
+    return 0
+  fi
+  while IFS=$'\t' read -r idx sprint; do
+    printf '%s\t%s\n' "${claves[idx]}" "$sprint"
+  done <<< "$salida"
+}
+
+# Como resumen, pero agrupado por sprint: cada sprint con su total y sus issues
+resumen_por_sprint() {
+  local desde=$1 etiqueta=$2 filas
+  filas=$(registro_con_actual | awk -F'\t' -v desde="$desde" '$1 >= desde')
+  if [ -z "$filas" ]; then echo "Nada registrado $etiqueta."; return 0; fi
+  FOCO_SPRINTS=$(printf '%s\n' "$filas" | cut -f5,6 | sort -u | sprints) \
+  awk -F'\t' -v etiqueta="$etiqueta" '
+    function dur(s) { return s >= 3600 ? sprintf("%dh%02d", s / 3600, (s % 3600) / 60) : sprintf("%dm", s / 60) }
+    BEGIN {
+      n = split(ENVIRON["FOCO_SPRINTS"], ls, "\n")
+      for (i = 1; i <= n; i++) if (split(ls[i], p, "\t") == 2 && p[2] != "") sp[p[1]] = p[2]
+    }
+    { k = $5 "#" $6; seg[k] += $4; tit[k] = $7; total += $4 }
+    END {
+      for (k in seg) { g = (k in sp) ? sp[k] : "Sin sprint"; grupo[k] = g; gseg[g] += seg[k] }
+      # Orden: sprints con más horas primero, "Sin sprint" al final; dentro, issues con más horas
+      orden = "sort -t \"\t\" -k1,1n -k2,2nr -k3,3 -k4,4nr | cut -f5"
+      for (g in gseg) printf "%d\t%d\t%s\t%d\t%-31s %7s\n", (g == "Sin sprint"), gseg[g], g, 999999999, g, dur(gseg[g]) | orden
+      for (k in seg) {
+        g = grupo[k]; r = k; sub(/^[^\/]*\//, "", r)
+        printf "%d\t%d\t%s\t%d\t  %7s  %-24s %s\n", (g == "Sin sprint"), gseg[g], g, seg[k], dur(seg[k]), r, tit[k] | orden
+      }
+      close(orden)
+      printf "%7s  total %s\n", dur(total), etiqueta
+    }' <<< "$filas"
 }
 
 case "${1:-}" in
@@ -318,7 +378,7 @@ case "${1:-}" in
   rama) rama ;;
   off | parar | stop) parar ;;
   hoy) resumen "$(date +%F)" "hoy" ;;
-  semana) resumen "$(date -v-mon +%F)" "esta semana" ;;
-  ayuda | -h | --help) sed -n '2,13p' "$0" | sed -E 's/^# ?//' ;;
+  semana) resumen_por_sprint "$(date -v-mon +%F)" "esta semana" ;;
+  ayuda | -h | --help) sed -n '2,14p' "$0" | sed -E 's/^# ?//' ;;
   *) die "no entiendo '$1'. Mira: foco ayuda" ;;
 esac
