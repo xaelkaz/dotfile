@@ -27,10 +27,18 @@ brew "btop"       # monitor de procesos
 brew "asdf"       # versiones de Ruby (.tool-versions)
 brew "openssl@3"  # para compilar Ruby con asdf
 brew "libyaml"    # para compilar Ruby con asdf
-brew "redis", restart_service: :changed
 brew "vips"       # imágenes de Active Storage
 brew "node"       # assets de Rails y LSPs de Neovim (Mason)
 npm "yarn"
+
+# --- Docker ---
+# ubiqua-app-backend y torre2 corren Rails, Postgres y Redis en contenedores
+# (docker compose up). Por eso no hay Postgres ni Redis instalados en la Mac.
+# bootstrap.sh arranca Colima con sus recursos y conecta los plugins.
+brew "colima"          # la máquina Linux donde corren los contenedores
+brew "docker"          # el comando docker
+brew "docker-compose"  # docker compose
+brew "docker-buildx"   # lo usa docker compose build
 
 # --- Heroku ---
 brew "heroku"
@@ -40,6 +48,7 @@ brew "cmake"
 brew "pkgconf"
 
 # --- Android ---
+cask "android-studio"          # IDE de Android
 cask "temurin@17"              # JDK 17 (tu .zshrc lo busca)
 cask "android-platform-tools"  # adb, fastboot
 brew "scrcpy"                  # ver y controlar el teléfono Android en la Mac

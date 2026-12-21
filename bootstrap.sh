@@ -125,6 +125,34 @@ apply_macos_prefs() {
 has_sketchybar_running() { brew services info sketchybar --json | jq -e '.[0].running'; }
 start_sketchybar() { brew services start sketchybar; }
 
+# --- Docker: que "docker compose" y "docker buildx" encuentren sus plugins de Homebrew ---
+# ~/.docker/config.json no va en el repo: "docker login" guarda credenciales ahí.
+DOCKER_CFG="$HOME/.docker/config.json"
+DOCKER_PLUGINS=/opt/homebrew/lib/docker/cli-plugins
+has_docker_plugins() { jq -e --arg d "$DOCKER_PLUGINS" '(.cliPluginsExtraDirs // []) | index($d)' "$DOCKER_CFG"; }
+install_docker_plugins() {
+  local tmp
+  mkdir -p "$HOME/.docker"
+  [ -s "$DOCKER_CFG" ] || echo '{}' > "$DOCKER_CFG"
+  tmp="$(mktemp)"
+  jq --arg d "$DOCKER_PLUGINS" \
+    '.cliPluginsExtraDirs = (((.cliPluginsExtraDirs // []) + [$d]) | unique)' "$DOCKER_CFG" > "$tmp"
+  mv "$tmp" "$DOCKER_CFG"
+}
+
+# --- Colima: la máquina Linux de Docker (4 núcleos, 8 GB); arranca sola al iniciar sesión ---
+has_colima_running() { brew services info colima --json | jq -e '.[0].running'; }
+start_colima() {
+  # El primer arranque crea la máquina y guarda sus recursos; desde ahí la
+  # maneja brew services con esos mismos recursos. --ssh-config=false: que no
+  # edite ~/.ssh/config, que es un archivo de este repo.
+  if ! colima list -j 2>/dev/null | grep -q '"name":"default"'; then
+    colima start --cpu 4 --memory 8 --ssh-config=false
+    colima stop
+  fi
+  brew services start colima
+}
+
 # --- tmux: TPM y los plugins de tmux.conf ---
 TPM="$HOME/.tmux/plugins/tpm"
 has_tmux_plugins() {
@@ -175,6 +203,8 @@ run_step "SbarLua (SketchyBar)"         has_sbarlua           install_sbarlua
 run_step "Fuente de íconos (SketchyBar)" has_app_font         install_app_font
 run_step "Barra de menús y Dock ocultos" has_macos_prefs      apply_macos_prefs
 run_step "SketchyBar corriendo"         has_sketchybar_running start_sketchybar
+run_step "Plugins de Docker"            has_docker_plugins    install_docker_plugins
+run_step "Colima (Docker) corriendo"    has_colima_running    start_colima
 run_step "Plugins de tmux"              has_tmux_plugins      install_tmux_plugins
 run_step "Ruby $RUBY_VERSION"           has_ruby              install_ruby
 run_step "Plugins de Neovim"            has_nvim_plugins      install_nvim_plugins

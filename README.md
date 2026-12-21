@@ -42,7 +42,7 @@ git clone git@github.com:xaelkaz/dotfile.git ~/dotfile
 cd ~/dotfile && ./bootstrap.sh
 ```
 
-`bootstrap.sh` hace todo lo demás, en este orden: Homebrew, `brew bundle`, symlinks (`install.sh`), oh-my-zsh y zsh-autosuggestions, Rust con rust-analyzer, SbarLua y la fuente de íconos de SketchyBar, oculta la barra de menús de macOS y el Dock, plugins de tmux (TPM), Ruby con asdf, plugins de Neovim, y arranca SketchyBar y AeroSpace. Cada paso revisa primero si ya está hecho, así que se puede volver a correr sin miedo; `./bootstrap.sh --check` solo muestra qué falta.
+`bootstrap.sh` hace todo lo demás, en este orden: Homebrew, `brew bundle`, symlinks (`install.sh`), oh-my-zsh y zsh-autosuggestions, Rust con rust-analyzer, SbarLua y la fuente de íconos de SketchyBar, oculta la barra de menús de macOS y el Dock, conecta los plugins de Docker y arranca Colima, plugins de tmux (TPM), Ruby con asdf, plugins de Neovim, y arranca SketchyBar y AeroSpace. Cada paso revisa primero si ya está hecho, así que se puede volver a correr sin miedo; `./bootstrap.sh --check` solo muestra qué falta.
 
 Al final imprime lo que macOS no deja automatizar: el permiso de Accesibilidad de AeroSpace, iniciar sesión en apps y `gh auth login` / `heroku login`.
 
@@ -96,6 +96,17 @@ cel -S           # las opciones con - pasan a scrcpy (-S apaga la pantalla del t
 ```
 
 El teléfono necesita la depuración USB activada y haber autorizado esta Mac (el aviso "¿Permitir depuración USB?" la primera vez que lo conectas). Cuando hay uno conectado aparece un ícono en SketchyBar: verde si está listo (clic para abrirlo) y naranja si falta tocar Permitir.
+
+### Docker con Colima: Postgres y Redis del backend
+
+`ubiqua-app-backend` y `torre2` corren Rails, Postgres 16 y Redis en contenedores, así que la Mac no tiene Postgres ni Redis instalados. [Colima](https://github.com/abiosoft/colima) es la pequeña máquina Linux donde corren esos contenedores: gratis, sin ventana, con 4 núcleos y 8 GB, y arranca sola al iniciar sesión.
+
+```bash
+docker compose up               # dentro del repo: levanta Rails, Postgres, Redis...
+docker compose down             # los apaga (los datos se quedan)
+colima status                   # ¿está prendida la máquina de Docker?
+brew services stop colima       # apagarla si necesitas la memoria (start la vuelve a prender)
+```
 
 ## Notas
 

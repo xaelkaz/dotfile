@@ -1,7 +1,6 @@
 export ZSH="$HOME/.oh-my-zsh"
 export EDITOR="nvim"
 export PATH="${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$PATH"
-export PATH="/Applications/Postgres.app/Contents/Versions/latest/bin:$PATH"
 
 ZSH_THEME="eastwood"
 
